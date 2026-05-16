@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Prime Sphere - Origin Red</title>
+    <style>
+        body { margin: 0; background-color: #05070a; overflow: hidden; font-family: sans-serif; }
+        #info {
+            position: absolute; top: 20px; left: 20px; color: white;
+            pointer-events: none; text-shadow: 1px 1px 2px black;
+        }
+        .controls {
+            position: absolute; bottom: 30px; width: 100%;
+            display: flex; justify-content: center; gap: 10px;
+        }
+        button {
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3);
+            color: white; padding: 10px 15px; border-radius: 5px; backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <h2 style="margin:0; font-weight:300;">3D Prime Sphere</h2>
+        <p style="font-size:12px; color:#aaa;"><span style="color:#ff3333; font-weight:bold;">赤: 始点(1)</span> / 青: 素数 / 黒: 合成数</p>
+    </div>
+    <div class="controls">
+        <button id="rotateX">X軸回転</button>
+        <button id="rotateY">Y軸回転</button>
+        <button id="reset">リセット</button>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        camera.position.z = 12;
+
+        function isPrime(n) {
+            if (n < 2) return false;
+            for (let i = 2; i * i <= n; i++) {
+                if (n % i === 0) return false;
+            }
+            return true;
+        }
+
+        const totalPoints = 20000;
+        const radius = 5;
+        const phi = Math.PI * (Math.sqrt(5) - 1); 
+
+        const positions = [];
+        const colors = [];
+
+        // ポイントグループ（1以外）
+        for (let i = 2; i <= totalPoints; i++) {
+            const y = 1 - (i / (totalPoints - 1)) * 2;
+            const rAtY = Math.sqrt(1 - y * y);
+            const theta = phi * i;
+            const x = Math.cos(theta) * rAtY;
+            const z = Math.sin(theta) * rAtY;
+
+            positions.push(x * radius, y * radius, z * radius);
+
+            if (isPrime(i)) {
+                colors.push(0.2, 0.6, 1.0); // 青
+            } else {
+                colors.push(0.15, 0.15, 0.15); // グレー（黒より少し見やすく調整）
+            }
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+        const material = new THREE.PointsMaterial({
+            size: 0.05,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.8
+        });
+
+        const allPoints = new THREE.Points(geometry, material);
+        scene.add(allPoints);
+
+        // --- 「1」を赤い光として作成 ---
+        // 北極点の座標 (x:0, y:radius, z:0)
+        const originGeo = new THREE.SphereGeometry(0.12, 16, 16);
+        const originMat = new THREE.MeshBasicMaterial({ color: 0xff3333 });
+        const originPoint = new THREE.Mesh(originGeo, originMat);
+        originPoint.position.set(0, radius, 0);
+        
+        // 1の周囲を照らす赤い光（Glow効果）
+        const originLight = new THREE.PointLight(0xff0000, 10, 2);
+        originLight.position.set(0, radius, 0);
+        
+        // 回転させるためにグループにまとめる
+        const globeGroup = new THREE.Group();
+        globeGroup.add(allPoints);
+        globeGroup.add(originPoint);
+        globeGroup.add(originLight);
+        scene.add(globeGroup);
+
+        // --- アニメーション ---
+        let rotX = 0, rotY = 0;
+        document.getElementById('rotateX').onclick = () => rotX = rotX === 0 ? 0.01 : 0;
+        document.getElementById('rotateY').onclick = () => rotY = rotY === 0 ? 0.01 : 0;
+        document.getElementById('reset').onclick = () => {
+            rotX = 0; rotY = 0;
+            globeGroup.rotation.set(0,0,0);
+            controls.reset();
+        };
+
+        function animate() {
+            requestAnimationFrame(animate);
+            globeGroup.rotation.x += rotX;
+            globeGroup.rotation.y += rotY;
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
